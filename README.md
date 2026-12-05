@@ -2,6 +2,11 @@
 
 A working AI-powered CRM workflow assistant prototype built with Python, Streamlit, Pandas, SQLite, and the Google Gemini API. It helps a small sales team keep lead records clean, prioritize urgent opportunities, catch overdue or missing follow-ups, analyze free-text customer notes, and require explicit human approval before modifying important CRM dates.
 
+## Demo Video
+
+- **Walkthrough Video (2–3 min):** [Watch Demo Video](YOUR_VIDEO_LINK_HERE)
+  *(Replace `YOUR_VIDEO_LINK_HERE` with your Loom / Google Drive / YouTube link, or drag and drop an `.mp4` file directly into this section on GitHub.)*
+
 ---
 
 ## Project Overview
