@@ -1,0 +1,6 @@
+lead_id,name,company,status,notes,email,phone,last_contact,next_followup
+L-101,Kabir Shah,BrightPath Consulting,Qualified,"Wants a demo by Monday, December 7. The decision-maker will join.",,,"2026-12-01","2026-12-02"
+L-102,Mira Joshi,EchoWorks,New,"Needs a studio for 4 sessions next week. Asked about availability.",,,"2026-12-04",
+L-103,Riya Shah,Northstar Media,Contacted,"Exploring options for next quarter. Asked for a portfolio.",,,"2026-11-20",
+L-104,Aarav Mehta,PixelNest Studio,New,"Wants 20+ podcast episodes per month and asked for pricing.",aarav@pixelnest.in,+91 98765 43210,"2026-12-03","2026-12-05"
+L-105,Aarav Mehta,PixelNest Studio,New,"Submitted the form again.",aarav@pixelnest.in,+91 98765 43210,"2026-12-04",
