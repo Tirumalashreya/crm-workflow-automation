@@ -22,6 +22,7 @@ from crm_workflow import (
 from db import (
     DEFAULT_CSV_PATH,
     DEFAULT_DB_PATH,
+    add_lead_record,
     init_db,
     load_all_cached_ai_analyses,
     reset_leads_from_csv,
@@ -543,7 +544,35 @@ def main() -> None:
             )
             st.session_state.pop("last_report", None)
             st.session_state.pop("ai_latest", None)
+            st.session_state["checks_has_run"] = False
+            st.session_state["seen_lead_ids"] = set()
             st.rerun()
+
+        st.divider()
+        with st.expander("Add New Lead"):
+            with st.form("add_lead_form", clear_on_submit=True):
+                new_name = st.text_input("Name")
+                new_company = st.text_input("Company")
+                new_status = st.selectbox("Status", ["New", "Contacted", "Qualified"])
+                new_notes = st.text_area("Customer Note", height=80)
+                new_email = st.text_input("Email (optional)")
+                new_phone = st.text_input("Phone (optional)")
+                add_submitted = st.form_submit_button("Save Lead", width="stretch")
+                if add_submitted:
+                    if not new_name.strip() or not new_company.strip() or not new_notes.strip():
+                        st.error("Name, Company, and Customer Note are required.")
+                    else:
+                        created_id = add_lead_record(
+                            name=new_name,
+                            company=new_company,
+                            status=new_status,
+                            notes=new_notes,
+                            email=new_email,
+                            phone=new_phone,
+                            last_contact=ref_date_input.isoformat(),
+                            db_path=DEFAULT_DB_PATH,
+                        )
+                        st.success(f"Saved {created_id}. Click Run CRM Checks to include it.")
 
     api_status = "Gemini Connected" if api_ready else "Gemini Offline (Rule Checks Active)"
     title_col, btn_col = st.columns([3.8, 1.2])
@@ -578,14 +607,34 @@ def main() -> None:
                 run_ai=True,
                 force_refresh_ai=force_ai_refresh,
             )
+        prev_seen: set[str] = st.session_state.get("seen_lead_ids", set())
+        current_ids = [str(lead["lead_id"]) for lead in report.leads]
+        newly_added = [lid for lid in current_ids if lid not in prev_seen]
+        first_run = not st.session_state.get("checks_has_run", False)
+
+        st.session_state["checks_has_run"] = True
+        st.session_state["seen_lead_ids"] = set(current_ids)
         st.session_state["last_report"] = report
         st.session_state["last_ref_date"] = ref_date_input
+
+        if first_run:
+            status_msg = f"Initial check complete: loaded {len(current_ids)} lead(s)."
+        elif newly_added:
+            status_msg = (
+                f"CRM checks updated: added {len(newly_added)} new lead(s) ({', '.join(newly_added)}). "
+                "Existing records preserved."
+            )
+        else:
+            status_msg = (
+                f"CRM checks refreshed: no new leads found. Existing {len(current_ids)} lead(s) are up to date."
+            )
+
         if report.ai_errors:
             sample_err = next(iter(report.ai_errors.values()))
-            st.warning(f"CRM checks completed with AI notice: {sample_err}")
+            st.warning(f"{status_msg} AI notice: {sample_err}")
         else:
-            st.success("CRM checks completed and logged.")
-    else:
+            st.success(status_msg)
+    elif st.session_state.get("checks_has_run", False):
         report = run_deterministic_checks(
             db_path=DEFAULT_DB_PATH,
             csv_path=DEFAULT_CSV_PATH,
@@ -595,6 +644,21 @@ def main() -> None:
         if prior_report and st.session_state.get("last_ref_date") == ref_date_input:
             report.ai_results = prior_report.ai_results
             report.ai_errors = prior_report.ai_errors
+    else:
+        st.markdown(
+            """
+            <div class="card" style="padding: 2rem 1.5rem; text-align: center; margin-top: 0.75rem;">
+                <h3 style="margin: 0 0 0.5rem 0; color: #0F172A;">Ready to Run CRM Checks</h3>
+                <p style="margin: 0; color: #4B5563; max-width: 640px; margin-left: auto; margin-right: auto;">
+                    No CRM results are loaded yet. Click <strong>Run CRM Checks</strong> to load lead records,
+                    evaluate lead priorities, detect duplicates, flag overdue or missing follow-ups, and run AI note analysis.
+                    Subsequent runs only add newly entered leads while preserving approved updates.
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        return
 
     cached_ai = load_all_cached_ai_analyses(db_path=DEFAULT_DB_PATH)
 

@@ -151,13 +151,13 @@ def init_db(
 def sync_new_leads_from_csv(
     db_path: Path | str = DEFAULT_DB_PATH,
     csv_path: Path | str = DEFAULT_CSV_PATH,
-) -> int:
+) -> list[str]:
     """Insert any new leads from CSV without overwriting existing SQLite records."""
     init_db(db_path=db_path, csv_path=csv_path)
     if not Path(csv_path).exists():
-        return 0
+        return []
 
-    inserted = 0
+    inserted_ids: list[str] = []
     now = _utc_now_iso()
     with get_connection(db_path) as conn:
         existing_ids = {
@@ -185,8 +185,52 @@ def sync_new_leads_from_csv(
                         now,
                     ),
                 )
-                inserted += 1
-    return inserted
+                inserted_ids.append(record["lead_id"])
+    return inserted_ids
+
+
+def add_lead_record(
+    name: str,
+    company: str,
+    status: str,
+    notes: str,
+    email: str = "",
+    phone: str = "",
+    last_contact: str = "",
+    next_followup: str = "",
+    db_path: Path | str = DEFAULT_DB_PATH,
+) -> str:
+    """Insert a new lead into SQLite and return its generated lead_id."""
+    init_db(db_path=db_path)
+    with get_connection(db_path) as conn:
+        rows = conn.execute("SELECT lead_id FROM leads").fetchall()
+        max_num = 100
+        for row in rows:
+            lid = str(row["lead_id"])
+            if lid.startswith("L-") and lid[2:].isdigit():
+                max_num = max(max_num, int(lid[2:]))
+        new_id = f"L-{max_num + 1}"
+        conn.execute(
+            """
+            INSERT INTO leads (
+                lead_id, name, company, status, notes,
+                email, phone, last_contact, next_followup, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                new_id,
+                name.strip(),
+                company.strip(),
+                status.strip(),
+                notes.strip(),
+                email.strip(),
+                phone.strip(),
+                last_contact.strip(),
+                next_followup.strip(),
+                _utc_now_iso(),
+            ),
+        )
+    return new_id
 
 
 def reset_leads_from_csv(

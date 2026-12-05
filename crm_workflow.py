@@ -12,6 +12,7 @@ from activity_logger import (
     EVENT_CRM_CHECK_RUN,
     EVENT_DUPLICATE_DETECTED,
     EVENT_OVERDUE_DETECTED,
+    fetch_activity_logs,
     log_activity,
 )
 from ai_assistant import (
@@ -46,6 +47,7 @@ class CRMCheckReport:
     followups: dict[str, FollowUpRecommendation]
     ai_results: dict[str, AIAnalysisResult]
     ai_errors: dict[str, str]
+    new_lead_ids: tuple[str, ...] = ()
 
     @property
     def total_leads(self) -> int:
@@ -77,8 +79,9 @@ def run_deterministic_checks(
 ) -> CRMCheckReport:
     """Load latest leads and run deterministic priority, duplicate, and follow-up checks."""
     init_db(db_path=db_path, csv_path=csv_path)
+    new_ids: list[str] = []
     if sync_csv and Path(csv_path).exists():
-        sync_new_leads_from_csv(db_path=db_path, csv_path=csv_path)
+        new_ids = sync_new_leads_from_csv(db_path=db_path, csv_path=csv_path)
 
     ref_date = get_reference_date(reference_date)
     leads = load_leads(db_path=db_path)
@@ -100,6 +103,7 @@ def run_deterministic_checks(
         followups=followups,
         ai_results={},
         ai_errors={},
+        new_lead_ids=tuple(new_ids),
     )
 
 
@@ -223,42 +227,52 @@ def run_crm_checks(
 
     if report.duplicate_groups:
         dup_summary = ", ".join("/".join(group.lead_ids) for group in report.duplicate_groups)
-        log_activity(
-            event_type=EVENT_DUPLICATE_DETECTED,
-            summary=f"Detected {len(report.duplicate_groups)} duplicate group(s): {dup_summary}.",
-            details={
-                "groups": [
-                    {
-                        "group_id": g.group_id,
-                        "lead_ids": list(g.lead_ids),
-                        "reason": g.explanation,
-                    }
-                    for g in report.duplicate_groups
-                ]
-            },
-            db_path=db_path,
+        summary_text = f"Detected {len(report.duplicate_groups)} duplicate group(s): {dup_summary}."
+        prev_dup_logs = fetch_activity_logs(
+            db_path=db_path, event_type=EVENT_DUPLICATE_DETECTED, limit=1
         )
+        if not prev_dup_logs or prev_dup_logs[0]["summary"] != summary_text:
+            log_activity(
+                event_type=EVENT_DUPLICATE_DETECTED,
+                summary=summary_text,
+                details={
+                    "groups": [
+                        {
+                            "group_id": g.group_id,
+                            "lead_ids": list(g.lead_ids),
+                            "reason": g.explanation,
+                        }
+                        for g in report.duplicate_groups
+                    ]
+                },
+                db_path=db_path,
+            )
 
     overdue_leads = [rec for rec in report.followups.values() if rec.status == "Overdue"]
     if overdue_leads:
         overdue_ids = ", ".join(rec.lead_id for rec in overdue_leads)
-        log_activity(
-            event_type=EVENT_OVERDUE_DETECTED,
-            summary=f"Detected {len(overdue_leads)} overdue follow-up(s): {overdue_ids}.",
-            details={
-                "overdue": [
-                    {
-                        "lead_id": rec.lead_id,
-                        "current_followup": rec.current_followup.isoformat()
-                        if rec.current_followup
-                        else "Not set",
-                        "days_overdue": rec.days_overdue,
-                    }
-                    for rec in overdue_leads
-                ]
-            },
-            db_path=db_path,
+        overdue_summary = f"Detected {len(overdue_leads)} overdue follow-up(s): {overdue_ids}."
+        prev_overdue_logs = fetch_activity_logs(
+            db_path=db_path, event_type=EVENT_OVERDUE_DETECTED, limit=1
         )
+        if not prev_overdue_logs or prev_overdue_logs[0]["summary"] != overdue_summary:
+            log_activity(
+                event_type=EVENT_OVERDUE_DETECTED,
+                summary=overdue_summary,
+                details={
+                    "overdue": [
+                        {
+                            "lead_id": rec.lead_id,
+                            "current_followup": rec.current_followup.isoformat()
+                            if rec.current_followup
+                            else "Not set",
+                            "days_overdue": rec.days_overdue,
+                        }
+                        for rec in overdue_leads
+                    ]
+                },
+                db_path=db_path,
+            )
 
     log_activity(
         event_type=EVENT_CRM_CHECK_RUN,
