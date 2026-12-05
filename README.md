@@ -4,8 +4,7 @@ A working AI-powered CRM workflow assistant prototype built with Python, Streaml
 
 ## Demo Video
 
-- **Walkthrough Video (2–3 min):** [Watch Demo Video](YOUR_VIDEO_LINK_HERE)
-  *(Replace `YOUR_VIDEO_LINK_HERE` with your Loom / Google Drive / YouTube link, or drag and drop an `.mp4` file directly into this section on GitHub.)*
+- **Walkthrough Video (2–3 min):** [Watch Demo Video](https://drive.google.com/file/d/1slIbcFSgPScY6QDc8jrtEGEx0nspGXRm/view?usp=sharing)
 
 ---
 
